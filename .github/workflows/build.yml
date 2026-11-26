@@ -62,6 +62,7 @@ jobs:
       cache_scope: ${{ steps.cfg.outputs.cache_scope }}
       repo: ${{ steps.cfg.outputs.repo }}
       build_date: ${{ steps.cfg.outputs.build_date }}
+      versions_env: ${{ steps.smoke.outputs.versions_env }}
 
     steps:
       - name: Checkout repository
@@ -116,19 +117,31 @@ jobs:
             *.cache-to=type=gha,mode=max,scope=${{ steps.cfg.outputs.cache_scope }}
 
       - name: Run smoke tests for built targets
+        id: smoke
         env:
           REPO: ${{ steps.cfg.outputs.repo }}
           TARGET: ${{ steps.cfg.outputs.target }}
         run: |
           set -euo pipefail
-          docker buildx bake --print "$TARGET" \
-            | jq -r '.target | to_entries[] | [.value.context, .value.tags[0]] | @tsv' \
-            | while IFS=$'\t' read -r ctx img; do
-                if [[ -f "${ctx}/test.sh" ]]; then
-                  echo "=== Testing ${img} (${ctx}/test.sh) ==="
-                  bash "${ctx}/test.sh" "$img"
-                fi
-              done
+          VERSIONS_FILE="$(mktemp)"
+          trap 'rm -f "$VERSIONS_FILE"' EXIT
+          while IFS=$'\t' read -r name ctx img; do
+            if [[ -f "${ctx}/test.sh" ]]; then
+              echo "=== Testing ${img} (${ctx}/test.sh) ==="
+              OUT="$(bash "${ctx}/test.sh" "$img")"
+              printf '%s\n' "$OUT"
+              VER="$(sed -n 's/^IMAGE_VERSION=//p' <<<"$OUT" | tail -n 1)"
+              if [[ -n "$VER" ]]; then
+                VAR_NAME="VERSION_$(tr 'a-z-' 'A-Z_' <<<"$name")"
+                printf '%s=%s\n' "$VAR_NAME" "$VER" >> "$VERSIONS_FILE"
+              fi
+            fi
+          done < <(docker buildx bake --print "$TARGET" | jq -r '.target | to_entries[] | [.key, .value.context, .value.tags[0]] | @tsv')
+          {
+            echo "versions_env<<EOF"
+            cat "$VERSIONS_FILE"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
   publish:
     name: Build & publish multi-arch
@@ -155,6 +168,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Export resolved image versions
+        env:
+          VERSIONS_ENV: ${{ needs.test.outputs.versions_env }}
+        run: printf '%s\n' "$VERSIONS_ENV" >> "$GITHUB_ENV"
 
       - name: Build and push multi-arch targets
         uses: docker/bake-action@v6

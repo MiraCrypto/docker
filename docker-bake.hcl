@@ -22,9 +22,39 @@ variable "BUILD_DATE" {
   default = ""
 }
 
+variable "VERSION_QBITTORRENT_5_1" {
+  default = ""
+}
+
+variable "VERSION_PHP_8_4" {
+  default = ""
+}
+
+variable "VERSION_PHP_7_4" {
+  default = ""
+}
+
+variable "VERSION_WORDPRESS_7_1" {
+  default = ""
+}
+
+variable "VERSION_WORDPRESS_5_2" {
+  default = ""
+}
+
 function "image_tags" {
   params = [name, tags]
   result = [for t in tags : "${REGISTRY}/${REPO}/${name}:${t}"]
+}
+
+function "info_tag" {
+  params = [name, version, suffix]
+  result = version != "" ? ["${REGISTRY}/${REPO}/${name}:${version}${suffix}"] : []
+}
+
+function "version_label" {
+  params = [version]
+  result = version != "" ? { "org.opencontainers.image.version" = version } : {}
 }
 
 group "default" {
@@ -50,21 +80,24 @@ target "qbittorrent-5-1" {
   inherits   = ["_common"]
   context    = "images/qbittorrent"
   dockerfile = "Dockerfile"
-  tags       = image_tags("qbittorrent", ["5.1-trixie", "trixie"])
+  tags       = concat(image_tags("qbittorrent", ["5.1-trixie", "trixie"]), info_tag("qbittorrent", VERSION_QBITTORRENT_5_1, "-trixie"))
+  labels     = version_label(VERSION_QBITTORRENT_5_1)
 }
 
 target "php-8-4" {
   inherits   = ["_common"]
   context    = "images/php"
   dockerfile = "Dockerfile.8.4"
-  tags       = image_tags("php", ["8.4-apache-trixie", "8.4-trixie", "8.4"])
+  tags       = concat(image_tags("php", ["8.4-apache-trixie", "8.4-trixie", "8.4"]), info_tag("php", VERSION_PHP_8_4, "-apache-trixie"))
+  labels     = version_label(VERSION_PHP_8_4)
 }
 
 target "php-7-4" {
   inherits   = ["_common"]
   context    = "images/php"
   dockerfile = "Dockerfile.7.4"
-  tags       = image_tags("php", ["7.4-apache-trixie", "7.4-trixie", "7.4"])
+  tags       = concat(image_tags("php", ["7.4-apache-trixie", "7.4-trixie", "7.4"]), info_tag("php", VERSION_PHP_7_4, "-apache-trixie"))
+  labels     = version_label(VERSION_PHP_7_4)
 }
 
 target "wordpress-7-1" {
@@ -77,7 +110,8 @@ target "wordpress-7-1" {
   args = {
     WP_BRANCH = "7.1"
   }
-  tags = image_tags("wordpress", ["7.1-php8.4-trixie"])
+  tags   = concat(image_tags("wordpress", ["7.1-php8.4-trixie"]), info_tag("wordpress", VERSION_WORDPRESS_7_1, "-php8.4-trixie"))
+  labels = version_label(VERSION_WORDPRESS_7_1)
 }
 
 target "wordpress-5-2" {
@@ -90,5 +124,6 @@ target "wordpress-5-2" {
   args = {
     WP_BRANCH = "5.2"
   }
-  tags = image_tags("wordpress", ["5.2-php7.4-trixie"])
+  tags   = concat(image_tags("wordpress", ["5.2-php7.4-trixie"]), info_tag("wordpress", VERSION_WORDPRESS_5_2, "-php7.4-trixie"))
+  labels = version_label(VERSION_WORDPRESS_5_2)
 }

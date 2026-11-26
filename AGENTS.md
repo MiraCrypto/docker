@@ -11,6 +11,7 @@
 ## Versioning & Refresh Invariants
 - Never publish floating `latest` tags or resolve unpinned major/feature versions at build time.
 - Pin each target to a compatibility boundary where upstream guarantees safe security and maintenance refreshes (such as a distro suite or `X.Y` release branch). Weekly `--pull --no-cache` rebuilds absorb OS and branch-scoped CVE patches automatically; advancing across major or breaking boundaries always requires an explicit Git commit in `docker-bake.hcl`.
+- Surface resolved patch versions via `IMAGE_VERSION=<ver>` in `test.sh` for informational GHCR tags and `org.opencontainers.image.version` labels, while continuing to recommend branch tags for deployment.
 
 ## Image Design & Track Separation
 - Factor shared runtimes into standalone base targets chained natively via Buildx Bake `contexts = { ... = "target:<base>" }` rather than duplicating runtime setup or custom CI scripts.

@@ -15,6 +15,7 @@ WP_VER="$(docker run --rm "$IMAGE" php -r 'include "/var/www/html/wp-includes/ve
 PHP_VER="$(docker run --rm "$IMAGE" php -r 'echo PHP_VERSION;')"
 echo "WordPress ${WP_VER} on PHP ${PHP_VER}"
 grep -qE '^[0-9]+\.[0-9]+' <<<"$WP_VER"
+echo "IMAGE_VERSION=${WP_VER}"
 
 docker run --rm "$IMAGE" bash -euo pipefail -c '
     test -f /var/www/html/wp-includes/version.php

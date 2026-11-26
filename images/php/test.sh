@@ -18,6 +18,8 @@ if grep -qiE 'warning|deprecated' <<<"$PHP_VERSION_OUT"; then
     echo "$PHP_VERSION_OUT" >&2
     exit 1
 fi
+RESOLVED_VERSION="$(docker run --rm "$IMAGE" php -r 'echo PHP_VERSION;')"
+echo "IMAGE_VERSION=${RESOLVED_VERSION}"
 
 docker run --rm "$IMAGE" apache2ctl -t
 

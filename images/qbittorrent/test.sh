@@ -16,6 +16,8 @@ chmod 0777 "$TMP_CONFIG"
 VERSION_OUTPUT="$(docker run --rm "$IMAGE" --version)"
 echo "Version: $VERSION_OUTPUT"
 grep -qE '^qBittorrent v[0-9]+\.' <<<"$VERSION_OUTPUT"
+RESOLVED_VERSION="$(awk '{sub(/^v/, "", $2); print $2}' <<<"$VERSION_OUTPUT")"
+echo "IMAGE_VERSION=${RESOLVED_VERSION}"
 
 UID_OUTPUT="$(docker run --rm --entrypoint id "$IMAGE" -u)"
 if [[ "$UID_OUTPUT" == "0" ]]; then

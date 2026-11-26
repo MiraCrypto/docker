@@ -5,6 +5,7 @@ Generic, always-refreshed multi-arch container images built with Docker Buildx B
 ## Versioning Policy
 
 - **No floating `latest` tags or unpinned major versions:** Every target pins its distro suite (`trixie`) and compatibility branch (`5.1`, `8.4`, `7.4`, `7.1`, `5.2`).
+- **Pull branch tags, not patch tags:** CI also publishes the resolved patch version as an informational tag (for example `7.1.5-php8.4-trixie` or `8.4.28-apache-trixie`) and `org.opencontainers.image.version` label so published versions are visible in GHCR. Downstream deployments should pull the branch tags (`7.1-php8.4-trixie`, `8.4-apache-trixie`, `5.1-trixie`) rather than pinning patch tags so weekly security refreshes apply automatically.
 - **Explicit branch upgrades via Git:** Advancing to a new major/feature branch (for example `php` `8.4` → `8.5` or `wordpress` `7.1` → `7.2`) is always an explicit commit in `docker-bake.hcl`.
 
 ## Targets
