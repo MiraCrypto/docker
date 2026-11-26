@@ -11,8 +11,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-chmod 0777 "$TMP_CONFIG"
-
 VERSION_OUTPUT="$(docker run --rm "$IMAGE" --version)"
 echo "Version: $VERSION_OUTPUT"
 grep -qE '^qBittorrent v[0-9]+\.' <<<"$VERSION_OUTPUT"
@@ -27,6 +25,7 @@ fi
 
 docker run -d \
     --name "$CONTAINER_NAME" \
+    --user "$(id -u):$(id -g)" \
     -e QBT_CONFIRM_LEGAL_NOTICE=1 \
     -p 127.0.0.1:0:8080 \
     -v "$TMP_CONFIG:/config" \
