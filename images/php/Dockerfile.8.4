@@ -1,0 +1,46 @@
+FROM docker.io/library/debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        apache2 \
+        libapache2-mod-php8.4 \
+        php8.4-cli \
+        php8.4-common \
+        php8.4-bcmath \
+        php8.4-curl \
+        php8.4-gd \
+        php8.4-imagick \
+        php8.4-intl \
+        php8.4-mbstring \
+        php8.4-mysql \
+        php8.4-opcache \
+        php8.4-readline \
+        php8.4-sqlite3 \
+        php8.4-xml \
+        php8.4-zip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN a2enmod rewrite expires headers \
+    && ln -sf /dev/stdout /var/log/apache2/access.log \
+    && ln -sf /dev/stdout /var/log/apache2/other_vhosts_access.log \
+    && ln -sf /dev/stderr /var/log/apache2/error.log
+
+COPY apache-php.conf /etc/apache2/conf-available/zz-php.conf
+COPY php.ini /etc/php/8.4/apache2/conf.d/99-container.ini
+COPY php.ini /etc/php/8.4/cli/conf.d/99-container.ini
+COPY apache2-foreground /usr/local/bin/apache2-foreground
+
+RUN a2enconf zz-php \
+    && chmod 0755 /usr/local/bin/apache2-foreground \
+    && php -r 'exit(extension_loaded("sodium") ? 0 : 1);' \
+    && apache2ctl -t
+
+WORKDIR /var/www/html
+EXPOSE 80
+STOPSIGNAL SIGWINCH
+CMD ["apache2-foreground"]

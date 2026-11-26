@@ -1,0 +1,50 @@
+FROM docker.io/library/debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends ca-certificates curl apache2 \
+    && curl -fsSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb \
+    && apt-get install -y --no-install-recommends /tmp/debsuryorg-archive-keyring.deb \
+    && rm -f /tmp/debsuryorg-archive-keyring.deb \
+    && printf 'Types: deb\nURIs: https://packages.sury.org/php/\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/debsuryorg-archive-keyring.gpg\n' > /etc/apt/sources.list.d/sury-php.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libapache2-mod-php7.4 \
+        php7.4-cli \
+        php7.4-common \
+        php7.4-bcmath \
+        php7.4-curl \
+        php7.4-gd \
+        php7.4-imagick \
+        php7.4-intl \
+        php7.4-json \
+        php7.4-mbstring \
+        php7.4-mysql \
+        php7.4-opcache \
+        php7.4-readline \
+        php7.4-sqlite3 \
+        php7.4-xml \
+        php7.4-zip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN a2enmod rewrite expires headers \
+    && ln -sf /dev/stdout /var/log/apache2/access.log \
+    && ln -sf /dev/stdout /var/log/apache2/other_vhosts_access.log \
+    && ln -sf /dev/stderr /var/log/apache2/error.log
+
+COPY apache-php.conf /etc/apache2/conf-available/zz-php.conf
+COPY php.ini /etc/php/7.4/apache2/conf.d/99-container.ini
+COPY php.ini /etc/php/7.4/cli/conf.d/99-container.ini
+COPY apache2-foreground /usr/local/bin/apache2-foreground
+
+RUN a2enconf zz-php \
+    && chmod 0755 /usr/local/bin/apache2-foreground \
+    && php -r 'exit(extension_loaded("sodium") ? 0 : 1);' \
+    && apache2ctl -t
+
+WORKDIR /var/www/html
+EXPOSE 80
+STOPSIGNAL SIGWINCH
+CMD ["apache2-foreground"]
