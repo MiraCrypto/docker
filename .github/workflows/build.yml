@@ -1,0 +1,174 @@
+---
+name: Build Images
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+  schedule:
+    # Weekly Sunday 04:17 UTC refresh for base OS and branch security patches.
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Bake target or group from docker-bake.hcl (default builds all)"
+        required: false
+        type: string
+        default: "default"
+      no_cache:
+        description: "Disable Buildx layer cache for a full upstream package refresh"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint & validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lint Dockerfiles with Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          recursive: true
+          dockerfile: Dockerfile*
+          ignore: DL3008
+
+      - name: Lint shell scripts with ShellCheck
+        run: shellcheck images/*/*.sh images/php/apache2-foreground
+
+      - name: Validate Bake manifest
+        run: docker buildx bake --print >/dev/null
+
+  test:
+    name: Build & smoke-test (linux/amd64)
+    needs: lint
+    runs-on: ubuntu-latest
+    outputs:
+      target: ${{ steps.cfg.outputs.target }}
+      cache_scope: ${{ steps.cfg.outputs.cache_scope }}
+      repo: ${{ steps.cfg.outputs.repo }}
+      build_date: ${{ steps.cfg.outputs.build_date }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Resolve build settings
+        id: cfg
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_NO_CACHE: ${{ inputs.no_cache }}
+          GITHUB_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          NO_CACHE="false"
+          if [[ "$EVENT_NAME" == "schedule" ]] || [[ "$EVENT_NAME" == "workflow_dispatch" && "$INPUT_NO_CACHE" == "true" ]]; then
+            NO_CACHE="true"
+          fi
+          TARGET="${INPUT_TARGET:-default}"
+          if [[ "$NO_CACHE" == "true" ]]; then
+            CACHE_SCOPE="bake-refresh-${RUN_ID}"
+          else
+            CACHE_SCOPE="bake-default"
+          fi
+          {
+            echo "target=${TARGET}"
+            echo "no_cache=${NO_CACHE}"
+            echo "cache_scope=${CACHE_SCOPE}"
+            echo "repo=${GITHUB_REPO,,}"
+            echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build native linux/amd64 targets
+        uses: docker/bake-action@v6
+        env:
+          REPO: ${{ steps.cfg.outputs.repo }}
+          GIT_URL: https://github.com/${{ github.repository }}
+          GIT_SHA: ${{ github.sha }}
+          BUILD_DATE: ${{ steps.cfg.outputs.build_date }}
+        with:
+          targets: ${{ steps.cfg.outputs.target }}
+          pull: true
+          load: true
+          no-cache: ${{ steps.cfg.outputs.no_cache == 'true' }}
+          set: |
+            *.platform=linux/amd64
+            *.cache-from=${{ steps.cfg.outputs.no_cache == 'true' && '' || format('type=gha,scope={0}', steps.cfg.outputs.cache_scope) }}
+            *.cache-to=type=gha,mode=max,scope=${{ steps.cfg.outputs.cache_scope }}
+
+      - name: Run smoke tests for built targets
+        env:
+          REPO: ${{ steps.cfg.outputs.repo }}
+          TARGET: ${{ steps.cfg.outputs.target }}
+        run: |
+          set -euo pipefail
+          docker buildx bake --print "$TARGET" \
+            | jq -r '.target | to_entries[] | [.value.context, .value.tags[0]] | @tsv' \
+            | while IFS=$'\t' read -r ctx img; do
+                if [[ -f "${ctx}/test.sh" ]]; then
+                  echo "=== Testing ${img} (${ctx}/test.sh) ==="
+                  bash "${ctx}/test.sh" "$img"
+                fi
+              done
+
+  publish:
+    name: Build & publish multi-arch
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch targets
+        uses: docker/bake-action@v6
+        env:
+          REPO: ${{ needs.test.outputs.repo }}
+          GIT_URL: https://github.com/${{ github.repository }}
+          GIT_SHA: ${{ github.sha }}
+          BUILD_DATE: ${{ needs.test.outputs.build_date }}
+        with:
+          targets: ${{ needs.test.outputs.target }}
+          pull: true
+          push: true
+          provenance: mode=max
+          sbom: true
+          set: |
+            *.cache-from=type=gha,scope=${{ needs.test.outputs.cache_scope }}
+            *.cache-to=type=gha,mode=max,scope=bake-default
