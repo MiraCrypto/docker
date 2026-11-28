@@ -1,13 +1,12 @@
 FROM docker.io/library/debian:trixie-slim
 
-ENV DEBIAN_FRONTEND=noninteractive
+ARG DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         qbittorrent-nox \
-        tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 1000 --system qbittorrent \
     && useradd --uid 1000 --gid 1000 --system --home-dir /config --shell /usr/sbin/nologin qbittorrent \
