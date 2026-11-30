@@ -42,6 +42,10 @@ variable "VERSION_WORDPRESS_5_2" {
   default = ""
 }
 
+variable "VERSION_HEADLESS_CHROME_TRIXIE" {
+  default = ""
+}
+
 function "image_tags" {
   params = [name, tags]
   result = [for t in tags : "${REGISTRY}/${REPO}/${name}:${t}"]
@@ -64,6 +68,7 @@ group "default" {
     "php-7-4",
     "wordpress-7-1",
     "wordpress-5-2",
+    "headless-chrome-trixie",
   ]
 }
 
@@ -126,4 +131,12 @@ target "wordpress-5-2" {
   }
   tags   = concat(image_tags("wordpress", ["5.2-php7.4-trixie"]), info_tag("wordpress", VERSION_WORDPRESS_5_2, "-php7.4-trixie"))
   labels = version_label(VERSION_WORDPRESS_5_2)
+}
+
+target "headless-chrome-trixie" {
+  inherits   = ["_common"]
+  context    = "images/headless-chrome"
+  dockerfile = "Dockerfile"
+  tags       = concat(image_tags("headless-chrome", ["trixie"]), info_tag("headless-chrome", VERSION_HEADLESS_CHROME_TRIXIE, "-trixie"))
+  labels     = version_label(VERSION_HEADLESS_CHROME_TRIXIE)
 }
